@@ -1,0 +1,280 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>İlaç & Sarf Malzeme Takip Sistemi</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1a5276">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="İlaç Takip">
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"Segoe UI",Tahoma,sans-serif;background:#f0f2f5;color:#333;min-height:100vh;padding-bottom:80px}
+.header{background:linear-gradient(135deg,#1a5276,#2e86c1);color:#fff;padding:15px 20px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 10px rgba(0,0,0,.2);position:sticky;top:0;z-index:100}
+.header h1{font-size:1.2rem}
+.header-actions{display:flex;gap:8px}
+.notif-bar{background:#fff3cd;padding:8px 20px;display:none;align-items:center;gap:10px;font-size:.85rem;border-bottom:1px solid #ffc107}
+.notif-bar.active{display:flex}
+.notif-bar button{margin-left:auto}
+.dashboard{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:15px 20px}
+.stat-card{background:#fff;border-radius:10px;padding:15px;box-shadow:0 2px 8px rgba(0,0,0,.1);text-align:center;transition:transform .2s}
+.stat-card:hover{transform:translateY(-2px)}
+.stat-card .number{font-size:1.8rem;font-weight:700}
+.stat-card .label{font-size:.75rem;color:#666;margin-top:3px}
+.stat-card.total .number{color:#2e86c1}
+.stat-card.out .number{color:#e74c3c}
+.stat-card.critical .number{color:#f39c12}
+.stat-card.ok .number{color:#27ae60}
+.stat-card.expiring .number{color:#8e44ad}
+.toolbar{padding:10px 20px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;margin:0 20px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.toolbar input,.toolbar select{padding:8px 10px;border:1px solid #ddd;border-radius:6px;font-size:.85rem}
+.toolbar input[type=text]{flex:1;min-width:150px}
+.btn{padding:8px 14px;border:none;border-radius:6px;cursor:pointer;font-size:.8rem;font-weight:600;transition:all .2s}
+.btn-primary{background:#2e86c1;color:#fff}.btn-primary:hover{background:#1a6da1}
+.btn-success{background:#27ae60;color:#fff}
+.btn-danger{background:#e74c3c;color:#fff}.btn-danger:hover{background:#c0392b}
+.btn-warning{background:#f39c12;color:#fff}
+.btn-outline{background:#fff;color:#333;border:1px solid #ddd}.btn-outline:hover{background:#f5f5f5}
+.btn-sm{padding:5px 8px;font-size:.72rem}
+.table-container{margin:15px 20px;background:#fff;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.08);overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;min-width:800px}
+thead{background:#1a5276;color:#fff;position:sticky;top:0;z-index:10}
+th{padding:10px 8px;text-align:left;font-size:.78rem;cursor:pointer;white-space:nowrap;user-select:none}
+th:hover{background:#154360}
+th .sa{margin-left:3px;font-size:.65rem}
+td{padding:8px;font-size:.8rem;border-bottom:1px solid #eee;vertical-align:middle}
+tr:hover{background:#f8f9fa}
+.s-badge{padding:3px 8px;border-radius:20px;font-size:.7rem;font-weight:600;display:inline-block;white-space:nowrap}
+.s-ok{background:#d5f5e3;color:#1e8449}
+.s-crit{background:#fdebd0;color:#d68910}
+.s-out{background:#fadbd8;color:#c0392b}
+.s-exp{background:#f5eef8;color:#7d3c98}
+.s-expir{background:#fcf3cf;color:#9a7d0a}
+.row-out{background:#fef0f0!important}
+.row-crit{background:#fef9e7!important}
+.row-exp{background:#f8f0fc!important}
+.modal-overlay{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);z-index:1000;justify-content:center;align-items:flex-end}
+.modal-overlay.active{display:flex}
+.modal{background:#fff;border-radius:16px 16px 0 0;padding:25px;width:100%;max-width:500px;max-height:85vh;overflow-y:auto;box-shadow:0 -5px 30px rgba(0,0,0,.3);animation:su .3s ease}
+@keyframes su{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.modal h2{margin-bottom:15px;color:#1a5276;font-size:1.1rem}
+.fg{margin-bottom:12px}
+.fg label{display:block;margin-bottom:4px;font-weight:600;font-size:.8rem;color:#555}
+.fg input,.fg select{width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:.9rem}
+.fg input:focus,.fg select:focus{outline:none;border-color:#2e86c1;box-shadow:0 0 0 3px rgba(46,134,193,.1)}
+.fr{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fa{display:flex;gap:10px;justify-content:flex-end;margin-top:15px;padding-top:15px;border-top:1px solid #eee}
+.pagination{padding:10px 20px;display:flex;justify-content:center;gap:4px;flex-wrap:wrap}
+.pagination button{padding:6px 10px;border:1px solid #ddd;background:#fff;border-radius:6px;cursor:pointer;font-size:.8rem}
+.pagination button.active{background:#2e86c1;color:#fff;border-color:#2e86c1}
+.skt-cell{white-space:nowrap}
+.skt-danger{color:#e74c3c;font-weight:700}
+.skt-warn{color:#f39c12;font-weight:700}
+.skt-warn2{color:#b7950b}
+.skt-ok{color:#27ae60}
+.empty{text-align:center;padding:30px;color:#999}
+.fab{position:fixed;bottom:20px;right:20px;width:56px;height:56px;border-radius:50%;background:#2e86c1;color:#fff;border:none;font-size:1.8rem;cursor:pointer;box-shadow:0 4px 15px rgba(46,134,193,.4);z-index:50;display:flex;align-items:center;justify-content:center}
+.fab:hover{background:#1a6da1}
+.n-settings{background:#fff;border-radius:10px;padding:15px;margin:15px 20px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.n-settings h3{font-size:.9rem;margin-bottom:10px;color:#1a5276}
+.s-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f0f0f0}
+.s-row:last-child{border-bottom:none}
+.toggle{position:relative;width:44px;height:24px}
+.toggle input{opacity:0;width:0;height:0}
+.toggle .sl{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:#ccc;border-radius:24px;transition:.3s}
+.toggle .sl:before{content:"";position:absolute;height:18px;width:18px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.3s}
+.toggle input:checked+.sl{background:#2e86c1}
+.toggle input:checked+.sl:before{transform:translateX(20px)}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 20px;border-radius:8px;font-size:.85rem;z-index:2000;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.show{opacity:1}
+@media(min-width:768px){.dashboard{grid-template-columns:repeat(5,1fr)}.modal{border-radius:12px;max-width:550px;align-self:center}.modal-overlay{align-items:center}}
+@media print{.header-actions,.toolbar,.pagination,.btn,.modal-overlay,.fab,.n-settings,.notif-bar{display:none!important}.header{background:#1a5276!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.table-container{box-shadow:none;margin:10px}body{background:#fff;padding-bottom:0}}
+</style>
+</head>
+<body>
+<div class="header"><h1>💊 İlaç Takip</h1><div class="header-actions"><button class="btn btn-success btn-sm" onclick="exportCSV()">📥 CSV</button><button class="btn btn-outline btn-sm" style="color:#fff;border-color:rgba(255,255,255,.3)" onclick="window.print()">🖨️ Yazdır</button></div></div>
+<div class="notif-bar" id="notifBar"><span>⚠️</span><span id="notifText"></span><button class="btn btn-sm btn-outline" onclick="showAlertList()">Görüntüle</button><button class="btn btn-sm btn-outline" onclick="dismissNotifBar()">Kapat</button></div>
+<div class="dashboard" id="dashboard"></div>
+<div class="n-settings"><h3>🔔 Bildirim Ayarları</h3>
+<div class="s-row"><span style="font-size:.85rem">Stok Sıfır Bildirimi</span><label class="toggle"><input type="checkbox" id="notifStockZero" checked onchange="saveNotifSettings()"><span class="sl"></span></label></div>
+<div class="s-row"><span style="font-size:.85rem">Kritik Stok Bildirimi</span><label class="toggle"><input type="checkbox" id="notifStockCritical" checked onchange="saveNotifSettings()"><span class="sl"></span></label></div>
+<div class="s-row"><span style="font-size:.85rem">SKT Uyarısı (90 gün)</span><label class="toggle"><input type="checkbox" id="notifSKT" checked onchange="saveNotifSettings()"><span class="sl"></span></label></div>
+<div class="s-row"><span style="font-size:.85rem">Otomatik Kontrol (her 30dk)</span><label class="toggle"><input type="checkbox" id="notifAutoCheck" checked onchange="saveNotifSettings()"><span class="sl"></span></label></div>
+<div style="margin-top:10px"><button class="btn btn-primary btn-sm" onclick="requestNotifPermission()">🔔 Bildirim İzni İste</button> <button class="btn btn-outline btn-sm" onclick="testNotification()">🧪 Test</button></div></div>
+<div class="toolbar"><input type="text" id="searchInput" placeholder="🔍 Ara..." oninput="renderTable()">
+<select id="statusFilter" onchange="renderTable()"><option value="all">Tüm Durumlar</option><option value="out">Stok Yok</option><option value="critical">Kritik Stok</option><option value="ok">Yeterli</option><option value="expired">SKT Dolmuş</option><option value="expiring">SKT Yaklaşıyor</option></select>
+<select id="categoryFilter" onchange="renderTable()"><option value="all">Tüm Kategoriler</option><option value="ilac">İlaç</option><option value="sarf">Sarf Malzeme</option></select>
+<button class="btn btn-outline btn-sm" onclick="resetData()">🔄 Sıfırla</button></div>
+<div class="table-container"><table><thead><tr>
+<th onclick="sortTable('no')">No <span class="sa" id="sort-no"></span></th>
+<th onclick="sortTable('name')">Adı <span class="sa" id="sort-name"></span></th>
+<th onclick="sortTable('category')">Kategori <span class="sa" id="sort-category"></span></th>
+<th onclick="sortTable('kritik')">Kritik <span class="sa" id="sort-kritik"></span></th>
+<th onclick="sortTable('min')">Min <span class="sa" id="sort-min"></span></th>
+<th onclick="sortTable('max')">Max <span class="sa" id="sort-max"></span></th>
+<th onclick="sortTable('mevcut')">Mevcut <span class="sa" id="sort-mevcut"></span></th>
+<th onclick="sortTable('skt')">SKT <span class="sa" id="sort-skt"></span></th>
+<th onclick="sortTable('durum')">Durum <span class="sa" id="sort-durum"></span></th>
+<th>İşlem</th></tr></thead><tbody id="tableBody"></tbody></table></div>
+<div class="pagination" id="pagination"></div>
+<button class="fab" onclick="openModal()">+</button>
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)"><div class="modal" onclick="event.stopPropagation()">
+<h2 id="modalTitle">Yeni Kayıt</h2><input type="hidden" id="editIndex" value="-1">
+<div class="fg"><label>İlaç / Sarf Malzeme Adı *</label><input type="text" id="formName"></div>
+<div class="fr"><div class="fg"><label>Kategori</label><select id="formCategory"><option value="ilac">İlaç</option><option value="sarf">Sarf Malzeme</option></select></div>
+<div class="fg"><label>Kritik Stok</label><input type="number" id="formKritik" min="0"></div></div>
+<div class="fr"><div class="fg"><label>Min Stok</label><input type="number" id="formMin" min="0"></div>
+<div class="fg"><label>Max Stok</label><input type="number" id="formMax" min="0"></div></div>
+<div class="fr"><div class="fg"><label>Mevcut Miktar</label><input type="number" id="formMevcut" min="0"></div>
+<div class="fg"><label>SKT</label><input type="date" id="formSKT"></div></div>
+<div class="fa"><button class="btn btn-outline" onclick="closeModal()">İptal</button>
+<button class="btn btn-danger btn-sm" id="deleteBtn" style="display:none" onclick="deleteCurrentItem()">🗑️ Sil</button>
+<button class="btn btn-primary" onclick="saveItem()">Kaydet</button></div></div></div>
+<div class="toast" id="toast"></div>
+<script>
+// Firebase Yapılandırması - SİZİN PROJENİZİ buraya yapıştırın
+var firebaseConfig = {
+  apiKey: "SIZIN_API_KEYINIZ",
+  authDomain: "SIZIN_PROJENIZ.firebaseapp.com",
+  databaseURL: "https://SIZIN_PROJENIZ-default-rtdb.firebaseio.com",
+  projectId: "SIZIN_PROJENIZ",
+  storageBucket: "SIZIN_PROJENIZ.appspot.com",
+  messagingSenderId: "SIZIN_SENDER_ID",
+  appId: "SIZIN_APP_ID"
+};
+
+firebase.initializeApp(firebaseConfig);
+var db = firebase.database();
+var auth = firebase.auth();
+
+// Anonim giriş yap
+auth.signInAnonymously().catch(function(e){console.log("Auth error:",e)});
+
+var DEFAULT_DATA=[
+{name:"Flumazenil Ampul",category:"ilac",kritik:1,min:1,max:1,mevcut:0,skt:""},
+{name:"Midazolam 5 mg Ampul (Dormicum)",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2027-04-01"},
+{name:"Nalokson Ampul",category:"ilac",kritik:1,min:1,max:1,mevcut:0,skt:"2027-09-01"},
+{name:"Prednol Ampul",category:"ilac",kritik:1,min:1,max:3,mevcut:1,skt:"2028-01-01"},
+{name:"Proton Pompa İnhibitörü Flakon",category:"ilac",kritik:1,min:1,max:1,mevcut:3,skt:"2027-09-01"},
+{name:"Spazmol Ampul",category:"ilac",kritik:2,min:2,max:2,mevcut:1,skt:"2028-01-01"},
+{name:"Ventolin Nebül",category:"ilac",kritik:2,min:2,max:2,mevcut:2,skt:"2027-11-01"},
+{name:"%5 Dekstroz 500 cc",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2028-06-01"},
+{name:"%20 Dekstroz 500 cc",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2027-02-01"},
+{name:"%10 Dekstroz 500 cc",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2027-01-01"},
+{name:"İzotonik 100 cc",category:"ilac",kritik:2,min:2,max:2,mevcut:1,skt:"2028-02-01"},
+{name:"İzotonik 500 cc",category:"ilac",kritik:1,min:3,max:3,mevcut:1,skt:"2027-02-01"},
+{name:"Ringer Laktat 500 cc",category:"ilac",kritik:1,min:1,max:1,mevcut:0,skt:""},
+{name:"Adrenalin Ampul 0.5mg",category:"ilac",kritik:9,min:8,max:10,mevcut:10,skt:"2027-03-01"},
+{name:"Analjezik Ampul",category:"ilac",kritik:4,min:3,max:5,mevcut:5,skt:"2029-02-01"},
+{name:"Antiemetik Ampul",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2030-08-31"},
+{name:"Atropin Ampul 0.5mg",category:"ilac",kritik:2,min:1,max:3,mevcut:3,skt:"2026-11-01"},
+{name:"Avil Ampul",category:"ilac",kritik:2,min:3,max:3,mevcut:2,skt:"2027-01-31"},
+{name:"Anestol Pomad",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2028-09-01"},
+{name:"Calcium Ampul",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2027-01-01"},
+{name:"Dekort Ampul",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2027-05-01"},
+{name:"Diazepam Ampul",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2029-08-01"},
+{name:"Dispogel (Katajel)",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2027-03-01"},
+{name:"Ecopirin Tablet 100mg",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2029-01-01"},
+{name:"Furacine Pomad",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2028-03-01"},
+{name:"Jetmonal-Aritmal Ampul",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2028-10-01"},
+{name:"Kaptopril 25 mg Tablet",category:"ilac",kritik:40,min:30,max:48,mevcut:48,skt:"2028-09-01"},
+{name:"Magnezyum Sülfat Ampul",category:"ilac",kritik:1,min:1,max:1,mevcut:1,skt:"2027-04-01"},
+{name:"Sodyum Bikarbonat Ampul",category:"ilac",kritik:4,min:3,max:5,mevcut:5,skt:"2027-07-01"},
+{name:"Aspirasyon Sondası No:10",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2026-11-01"},
+{name:"Aspirasyon Sondası No:12",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2029-09-01"},
+{name:"Aspirasyon Sondası No:14",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2027-05-01"},
+{name:"İdrar Torbası",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2027-04-01"},
+{name:"Foley Sonda 2 Yollu No:16",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2028-05-01"},
+{name:"Airway No: 3",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2029-04-01"},
+{name:"Airway No: 4",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2029-04-01"},
+{name:"Airway No: 5",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2029-04-01"},
+{name:"Endotrakeal Tüp No:7",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2026-11-01"},
+{name:"Endotrakeal Tüp No:7.5",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2028-08-01"},
+{name:"Endotrakeal Tüp No:8",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2028-02-01"},
+{name:"Nazal Oksijen Kanülü",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2026-12-01"},
+{name:"Cenaze Torbası",category:"sarf",kritik:1,min:1,max:1,mevcut:1,skt:"2028-02-01"},
+{name:"Enjektör 5 ml",category:"sarf",kritik:2,min:1,max:1,mevcut:1,skt:"2028-12-01"},
+{name:"Enjektör 10 ml",category:"sarf",kritik:2,min:1,max:3,mevcut:1,skt:"2028-12-01"},
+{name:"İnsülin Enjektörü",category:"sarf",kritik:4,min:3,max:5,mevcut:5,skt:"2030-09-01"},
+{name:"Nebül Seti",category:"sarf",kritik:4,min:3,max:5,mevcut:5,skt:"2026-11-01"},
+{name:"Kanül",category:"sarf",kritik:2,min:3,max:5,mevcut:3,skt:""},
+{name:"Serum Seti",category:"sarf",kritik:0,min:1,max:3,mevcut:5,skt:""},
+{name:"Ekg Elektrodu",category:"sarf",kritik:0,min:3,max:5,mevcut:5,skt:""},
+{name:"Sargı Bezi",category:"sarf",kritik:0,min:30,max:50,mevcut:50,skt:""},
+{name:"Oksijen Maskesi ve Nazal Kateter",category:"sarf",kritik:0,min:1,max:1,mevcut:1,skt:""},
+{name:"Burun Tamponu",category:"sarf",kritik:0,min:1,max:1,mevcut:1,skt:""},
+{name:"Laringeskop Seti ve Yedek Piller",category:"sarf",kritik:0,min:1,max:1,mevcut:1,skt:""},
+{name:"Yangın Tüpü",category:"sarf",kritik:0,min:2,max:2,mevcut:2,skt:""}
+];
+var items=[];var sortCol=null;var sortAsc=true;var currentPage=1;var PAGE_SIZE=15;var notifTimer=null;var dataLoaded=false;
+
+function loadData(){
+  db.ref("ilaclar").once("value").then(function(snap){
+    var val=snap.val();
+    if(val){
+      items=[];
+      var keys=Object.keys(val);
+      for(var i=0;i<keys.length;i++){items.push(val[keys[i]])}
+    }else{
+      items=JSON.parse(JSON.stringify(DEFAULT_DATA));
+      saveData();
+    }
+    dataLoaded=true;
+    renderTable();renderDashboard();setupAutoCheck();
+  });
+  // Gerçek zamanlı dinleyici
+  db.ref("ilaclar").on("value",function(snap){
+    if(!dataLoaded)return;
+    var val=snap.val();
+    if(val){
+      items=[];
+      var keys=Object.keys(val);
+      for(var i=0;i<keys.length;i++){items.push(val[keys[i]])}
+    }
+    renderTable();renderDashboard();
+  });
+}
+
+function saveData(){
+  var obj={};
+  for(var i=0;i<items.length;i++){obj["item_"+i]=items[i]}
+  db.ref("ilaclar").set(obj);
+}
+
+function resetData(){if(confirm("Tüm veriler sıfırlanacak. Emin misiniz?")){items=JSON.parse(JSON.stringify(DEFAULT_DATA));saveData();showToast("Veriler sıfırlandı")}}
+function getStatus(item){var m=parseInt(item.mevcut)||0;var k=parseInt(item.kritik)||0;var today=new Date();today.setHours(0,0,0,0);var sktS="";if(item.skt){var sd=new Date(item.skt);var dd=Math.ceil((sd-today)/864e5);if(dd<0)sktS="expired";else if(dd<=90)sktS="expiring"}if(m===0)return{text:"STOK YOK!",cls:"s-out",rowCls:"row-out",sortVal:0};if(k>0&&m<=k)return{text:"Kritik Stok!",cls:"s-crit",rowCls:"row-crit",sortVal:1};if(sktS==="expired")return{text:"SKT Dolmuş!",cls:"s-exp",rowCls:"row-exp",sortVal:2};if(sktS==="expiring")return{text:"SKT Yaklaşıyor!",cls:"s-expir",rowCls:"",sortVal:3};return{text:"Yeterli",cls:"s-ok",rowCls:"",sortVal:4}}
+function getSKTClass(skt){if(!skt)return"";var today=new Date();today.setHours(0,0,0,0);var dd=Math.ceil((new Date(skt)-today)/864e5);if(dd<0)return"skt-danger";if(dd<=90)return"skt-warn";if(dd<=180)return"skt-warn2";return"skt-ok"}
+function formatSKT(skt){if(!skt)return"-";var d=new Date(skt);return String(d.getDate()).padStart(2,"0")+"."+String(d.getMonth()+1).padStart(2,"0")+"."+d.getFullYear()}
+function getFilteredItems(){var search=document.getElementById("searchInput").value.toLowerCase();var sf=document.getElementById("statusFilter").value;var cf=document.getElementById("categoryFilter").value;return items.filter(function(item){if(search&&item.name.toLowerCase().indexOf(search)===-1)return false;if(cf!=="all"&&item.category!==cf)return false;var st=getStatus(item);if(sf==="out"&&st.sortVal!==0)return false;if(sf==="critical"&&st.sortVal!==1)return false;if(sf==="ok"&&st.sortVal!==4)return false;if(sf==="expired"){if(!item.skt)return false;var t=new Date();t.setHours(0,0,0,0);if(new Date(item.skt)>=t)return false}if(sf==="expiring"){if(!item.skt)return false;var t2=new Date();t2.setHours(0,0,0,0);var d=Math.ceil((new Date(item.skt)-t2)/864e5);if(d<0||d>90)return false}return true})}
+function renderTable(){var filtered=getFilteredItems();if(sortCol){filtered.sort(function(a,b){var va,vb;switch(sortCol){case"no":va=items.indexOf(a);vb=items.indexOf(b);break;case"name":va=a.name.toLowerCase();vb=b.name.toLowerCase();break;case"category":va=a.category;vb=b.category;break;case"kritik":va=parseInt(a.kritik)||0;vb=parseInt(b.kritik)||0;break;case"min":va=parseInt(a.min)||0;vb=parseInt(b.min)||0;break;case"max":va=parseInt(a.max)||0;vb=parseInt(b.max)||0;break;case"mevcut":va=parseInt(a.mevcut)||0;vb=parseInt(b.mevcut)||0;break;case"skt":va=a.skt||"9999";vb=b.skt||"9999";break;case"durum":va=getStatus(a).sortVal;vb=getStatus(b).sortVal;break;default:return 0}if(va<vb)return sortAsc?-1:1;if(va>vb)return sortAsc?1:-1;return 0})}var tp=Math.ceil(filtered.length/PAGE_SIZE);if(currentPage>tp)currentPage=tp||1;var start=(currentPage-1)*PAGE_SIZE;var pageItems=filtered.slice(start,start+PAGE_SIZE);var tbody=document.getElementById("tableBody");if(filtered.length===0){tbody.innerHTML='<tr><td colspan="10" class="empty">Kayıt bulunamadı</td></tr>'}else{var html="";for(var i=0;i<pageItems.length;i++){var item=pageItems[i];var gi=items.indexOf(item);var st=getStatus(item);var sc=getSKTClass(item.skt);html+='<tr class="'+st.rowCls+'">';html+="<td>"+(gi+1)+"</td>";html+="<td><strong>"+item.name+"</strong></td>";html+="<td>"+(item.category==="ilac"?"İlaç":"Sarf")+"</td>";html+="<td>"+item.kritik+"</td>";html+="<td>"+item.min+"</td>";html+="<td>"+item.max+"</td>";html+="<td><strong>"+item.mevcut+"</strong></td>";html+='<td class="skt-cell '+sc+'">'+formatSKT(item.skt)+"</td>";html+='<td><span class="s-badge '+st.cls+'">'+st.text+"</span></td>";html+='<td><button class="btn btn-sm btn-warning" onclick="editItem('+gi+')">✏️</button></td>';html+="</tr>"}tbody.innerHTML=html}renderPagination(tp);var arrows=document.querySelectorAll(".sa");for(var j=0;j<arrows.length;j++)arrows[j].textContent="";if(sortCol){var ar=document.getElementById("sort-"+sortCol);if(ar)ar.textContent=sortAsc?"▲":"▼"}}
+function renderPagination(tp){var pag=document.getElementById("pagination");if(tp<=1){pag.innerHTML="";return}var h="";if(currentPage>1)h+='<button onclick="goPage('+(currentPage-1)+')">◀</button>';for(var i=1;i<=tp;i++){if(i===1||i===tp||(i>=currentPage-1&&i<=currentPage+1))h+='<button class="'+(i===currentPage?"active":"")+'" onclick="goPage('+i+')">'+i+"</button>";else if(i===currentPage-2||i===currentPage+2)h+="<button disabled>...</button>"}if(currentPage<tp)h+='<button onclick="goPage('+(currentPage+1)+')">▶</button>';pag.innerHTML=h}
+function goPage(p){currentPage=p;renderTable();window.scrollTo(0,0)}
+function sortTable(col){if(sortCol===col){sortAsc=!sortAsc}else{sortCol=col;sortAsc=true}renderTable()}
+function renderDashboard(){var total=items.length,out=0,critical=0,expired=0,expiring=0;var today=new Date();today.setHours(0,0,0,0);for(var i=0;i<items.length;i++){var m=parseInt(items[i].mevcut)||0,k=parseInt(items[i].kritik)||0;if(m===0)out++;else if(k>0&&m<=k)critical++;if(items[i].skt){var dd=Math.ceil((new Date(items[i].skt)-today)/864e5);if(dd<0)expired++;else if(dd<=90)expiring++}}var ok=total-out-critical;document.getElementById("dashboard").innerHTML='<div class="stat-card total"><div class="number">'+total+'</div><div class="label">Toplam</div></div><div class="stat-card out"><div class="number">'+out+'</div><div class="label">Stok Yok</div></div><div class="stat-card critical"><div class="number">'+critical+'</div><div class="label">Kritik</div></div><div class="stat-card ok"><div class="number">'+ok+'</div><div class="label">Yeterli</div></div><div class="stat-card expiring"><div class="number">'+(expired+expiring)+'</div><div class="label">SKT Dikkat</div></div>'}
+function openModal(idx){document.getElementById("modalOverlay").classList.add("active");var delBtn=document.getElementById("deleteBtn");if(idx!==undefined){document.getElementById("modalTitle").textContent="Kayıt Düzenle";document.getElementById("editIndex").value=idx;delBtn.style.display="inline-block";var item=items[idx];document.getElementById("formName").value=item.name;document.getElementById("formCategory").value=item.category;document.getElementById("formKritik").value=item.kritik;document.getElementById("formMin").value=item.min;document.getElementById("formMax").value=item.max;document.getElementById("formMevcut").value=item.mevcut;document.getElementById("formSKT").value=item.skt||""}else{document.getElementById("modalTitle").textContent="Yeni Kayıt";document.getElementById("editIndex").value="-1";delBtn.style.display="none";document.getElementById("formName").value="";document.getElementById("formCategory").value="ilac";document.getElementById("formKritik").value=0;document.getElementById("formMin").value=0;document.getElementById("formMax").value=0;document.getElementById("formMevcut").value=0;document.getElementById("formSKT").value=""}}
+function closeModal(e){if(!e||e.target===document.getElementById("modalOverlay"))document.getElementById("modalOverlay").classList.remove("active")}
+function saveItem(){var name=document.getElementById("formName").value.trim();if(!name){alert("Ad zorunludur!");return}var item={name:name,category:document.getElementById("formCategory").value,kritik:parseInt(document.getElementById("formKritik").value)||0,min:parseInt(document.getElementById("formMin").value)||0,max:parseInt(document.getElementById("formMax").value)||0,mevcut:parseInt(document.getElementById("formMevcut").value)||0,skt:document.getElementById("formSKT").value};var idx=parseInt(document.getElementById("editIndex").value);if(idx>=0){items[idx]=item}else{items.push(item)}saveData();closeModal();renderTable();renderDashboard();showToast(idx>=0?"Kayıt güncellendi":"Yeni kayıt eklendi")}
+function editItem(idx){openModal(idx)}
+function deleteCurrentItem(){var idx=parseInt(document.getElementById("editIndex").value);if(idx>=0&&confirm('"'+items[idx].name+'" silinecek.')){items.splice(idx,1);saveData();closeModal();renderTable();renderDashboard();showToast("Kayıt silindi")}}
+function showToast(msg){var t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");setTimeout(function(){t.classList.remove("show")},2000)}
+function getAlerts(){var alerts=[];var today=new Date();today.setHours(0,0,0,0);for(var i=0;i<items.length;i++){var item=items[i];var m=parseInt(item.mevcut)||0;var k=parseInt(item.kritik)||0;if(m===0)alerts.push(item.name+": STOK YOK!");else if(k>0&&m<=k)alerts.push(item.name+": Kritik Stok ("+m+"/"+k+")");if(item.skt){var dd=Math.ceil((new Date(item.skt)-today)/864e5);if(dd<0)alerts.push(item.name+": SKT DOLMUŞ! ("+formatSKT(item.skt)+")");else if(dd<=90)alerts.push(item.name+": SKT "+dd+" gün kaldı")}}return alerts}
+function checkAndNotify(){var settings=loadNotifSettings();var alerts=getAlerts();var filtered=alerts.filter(function(a){if(a.indexOf("STOK YOK")!==-1&&!settings.stockZero)return false;if(a.indexOf("Kritik Stok")!==-1&&!settings.stockCritical)return false;if(a.indexOf("SKT")!==-1&&!settings.skt)return false;return true});if(filtered.length>0){var bar=document.getElementById("notifBar");document.getElementById("notifText").textContent=filtered.length+" uyarı var! Son: "+filtered[0];bar.classList.add("active");if("serviceWorker" in navigator&&navigator.serviceWorker.controller){navigator.serviceWorker.controller.postMessage({type:"CHECK_NOTIFICATIONS",payload:{alerts:filtered}})}}}
+function requestNotifPermission(){if("Notification" in window){Notification.requestPermission().then(function(p){showToast(p==="granted"?"Bildirim izni verildi!":"Bildirim izni reddedildi")})}else{showToast("Tarayıcınız bildirim desteklemiyor")}}
+function testNotification(){if("Notification" in window&&Notification.permission==="granted"){new Notification("İlaç Takip Sistemi",{body:"Bildirim sistemi çalışıyor! Stok ve SKT uyarıları buraya gelecek."});showToast("Test bildirimi gönderildi")}else{requestNotifPermission()}}
+function loadNotifSettings(){var s=localStorage.getItem("ilacNotifSettings");return s?JSON.parse(s):{stockZero:true,stockCritical:true,skt:true,autoCheck:true}}
+function saveNotifSettings(){var s={stockZero:document.getElementById("notifStockZero").checked,stockCritical:document.getElementById("notifStockCritical").checked,skt:document.getElementById("notifSKT").checked,autoCheck:document.getElementById("notifAutoCheck").checked};localStorage.setItem("ilacNotifSettings",JSON.stringify(s));setupAutoCheck()}
+function loadNotifUI(){var s=loadNotifSettings();document.getElementById("notifStockZero").checked=s.stockZero;document.getElementById("notifStockCritical").checked=s.stockCritical;document.getElementById("notifSKT").checked=s.skt;document.getElementById("notifAutoCheck").checked=s.autoCheck}
+function setupAutoCheck(){if(notifTimer)clearInterval(notifTimer);var s=loadNotifSettings();if(s.autoCheck){checkAndNotify();notifTimer=setInterval(checkAndNotify,30*60*1000)}}
+function dismissNotifBar(){document.getElementById("notifBar").classList.remove("active")}
+function showAlertList(){var alerts=getAlerts();if(alerts.length===0){showToast("Uyarı yok!");return}var msg="STOK UYARILARI:\n\n";for(var i=0;i<alerts.length;i++)msg+=(i+1)+". "+alerts[i]+"\n";alert(msg)}
+function exportCSV(){var headers=["No","Adı","Kategori","Kritik","Min","Max","Mevcut","SKT","Durum"];var rows=[];for(var i=0;i<items.length;i++){var st=getStatus(items[i]);rows.push([(i+1),items[i].name,items[i].category==="ilac"?"İlaç":"Sarf",items[i].kritik,items[i].min,items[i].max,items[i].mevcut,formatSKT(items[i].skt),st.text])}var csv=headers.map(function(h){return'"'+h+'"'}).join(";")+"\n";for(var r=0;r<rows.length;r++){csv+=rows[r].map(function(c){return'"'+c+'"'}).join(";")+"\n"}var blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});var link=document.createElement("a");link.href=URL.createObjectURL(blob);link.download="ilac_takip_"+new Date().toISOString().slice(0,10)+".csv";link.click()}
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").then(function(){console.log("SW registered")}).catch(function(e){console.log("SW error:",e)})}
+loadNotifUI();loadData();
+</script>
+</body>
+</html>
